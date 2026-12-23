@@ -2,8 +2,25 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Geri Dönüşüm">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Akıllı Geri Dönüşüm Makinesi – 3D Simülasyon</title>
+<script>
+// Telefonda yan ekran: tarayıcılar (özellikle iPhone) sayfanın yönü kilitlemesine izin vermediği için
+// telefon dik tutulurken sayfa 90° döndürülerek çizilir; telefon gerçekten yan çevrilince döndürme kalkar.
+(function () {
+  var root = document.documentElement;
+  function layout() {
+    var touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Mobi|Android|iPhone/i.test(navigator.userAgent));
+    var w = innerWidth, h = innerHeight, phone = touch && Math.min(w, h) <= 600, rot = phone && h > w;
+    root.classList.toggle('phone', phone); root.classList.toggle('rot', rot);
+    root.style.setProperty('--aw', (rot ? h : w) + 'px'); root.style.setProperty('--ah', (rot ? w : h) + 'px');
+  }
+  layout(); addEventListener('resize', layout);
+})();
+</script>
 <style>
   :root {
     --ink: #15211a; --ink-2: #55635a; --line: #d5dcd6; --bg: #f3f6f3; --card: #ffffff;
@@ -99,6 +116,30 @@
     .btn, .seg button { min-height: 46px; }
     #stage:fullscreen #view { flex: 1; height: auto; }
   }
+  .phone-only { display: none !important; }
+  html.phone { overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+  html.phone .phone-only { display: block !important; }
+  html.phone body { display: block; position: fixed; left: 0; top: 0; width: var(--aw); height: var(--ah); overflow: hidden; }
+  html.rot body { transform-origin: 0 0; transform: translateX(var(--ah)) rotate(90deg); }
+  html.phone #stage { display: block; position: absolute; inset: 0; overflow: hidden; }
+  html.phone #mob { display: none; }
+  html.phone #top { position: absolute; inset: 0 0 auto; height: 44px; padding: 3px 6px; flex-wrap: nowrap; justify-content: flex-start; gap: 4px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+  html.phone .bar { flex: 1 0 auto; width: auto; max-width: none; padding: 1px; border: 0; background: none; gap: 1px; }
+  html.phone .bar button { min-height: 36px; padding: 4px 7px; font-size: 13px; }
+  html.phone #view { position: absolute; inset: 44px 0 0 82px; width: auto; height: auto; }
+  html.phone #dock { position: absolute; inset: 44px auto 0 0; width: 82px; margin: 0; padding: 2px 4px; flex-direction: column; gap: 0; border: 0; border-radius: 0; background: var(--bg); }
+  html.phone #dock button { width: 100%; min-height: 0; padding: 1px; font-size: 12px; line-height: 1.1; align-content: center; gap: 1px; }
+  html.phone #dock small { font-size: 11px; }
+  html.phone #dock svg { width: 22px; height: 22px; }
+  html.phone #toast { bottom: 10px; }
+  html.phone #info { top: 8px; left: 8px; width: 270px; padding: 10px 12px; }
+  html.phone #start { position: absolute; inset: 0; z-index: 20; display: grid !important; place-items: center; background: rgba(12,24,17,.62); color: #fff; text-align: center; }
+  html.phone #start[hidden] { display: none !important; }
+  #start b { display: block; font-size: 24px; margin-bottom: 16px; }
+  #start button { border: 0; border-radius: 12px; background: var(--green); color: #fff; font-size: 22px; font-weight: 700; padding: 14px 56px; }
+  #start p { margin: 14px 0 0; font-size: 14px; }
+  html.phone aside { position: absolute; z-index: 9; inset: 0 0 0 auto; width: 310px; padding: 12px 14px 20px; overflow-y: auto; border-left: 1px solid var(--line); box-shadow: -6px 0 24px rgba(20,35,26,.3); visibility: hidden; transform: translateX(105%); transition: transform .2s, visibility .2s; }
+  html.phone.panel aside { visibility: visible; transform: none; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -112,6 +153,7 @@
     <button id="tags" aria-pressed="false">Parçalar</button>
     <button id="sound" aria-pressed="true">Ses</button>
     <button id="full">Tam ekran</button>
+    <button id="panel" class="phone-only" aria-expanded="false">Ayarlar</button>
   </div>
   </div>
   <div id="view">
@@ -122,7 +164,15 @@
   <div id="dock" role="group" aria-label="Banta atık bırak"></div>
 </main>
 
+<div id="start" class="phone-only">
+  <div>
+    <b>Akıllı Geri Dönüşüm Makinesi</b>
+    <button id="startBtn">Başla</button>
+    <p id="iosHint" hidden>iPhone'da tam ekran için: Paylaş, sonra Ana Ekrana Ekle</p>
+  </div>
+</div>
 <aside>
+  <button class="btn phone-only" id="closePanel">Kapat</button>
   <h1>Akıllı Geri Dönüşüm Makinesi</h1>
   <section>
     <label for="school">Puanı kazanacak okul</label>
@@ -250,6 +300,12 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.42;
 const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 120);
 const controls = new OrbitControls(camera, renderer.domElement);
+// Sayfa 90° döndürülmüşken dokunma koordinatlarını da döndür, yoksa parmak hareketi ters eksende çalışır
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(type, e => {
+  if (e.target !== renderer.domElement || !document.documentElement.classList.contains('rot')) return;
+  const x = e.clientY, y = innerWidth - e.clientX;
+  for (const [k, v] of [['clientX', x], ['pageX', x], ['clientY', y], ['pageY', y]]) Object.defineProperty(e, k, { value: v });
+}, true);
 Object.assign(controls, { enableDamping: true, minDistance: 3, maxDistance: 34, maxPolarAngle: 1.54 });
 
 const sun = new THREE.DirectionalLight('#fff3e2', 1.75);
@@ -822,7 +878,19 @@ $('#speed').onclick = e => { speed = speed === 1 ? 2 : speed === 2 ? .5 : 1; e.t
 $('#auto').onclick = e => { auto = !auto; e.target.setAttribute('aria-pressed', auto); };
 $('#sound').onclick = e => { soundOn = !soundOn; e.target.setAttribute('aria-pressed', soundOn); };
 $('#full').hidden = !stage.requestFullscreen; // iPhone Safari desteklemez
-$('#full').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen().catch(() => toast('Tam ekran bu pencerede açılamıyor.')); };
+const isPhone = () => document.documentElement.classList.contains('phone');
+async function enterFull() {
+  await (isPhone() ? document.documentElement : stage).requestFullscreen();
+  if (isPhone()) await screen.orientation?.lock?.('landscape').catch(() => { /* kilit desteklenmiyorsa sayfa zaten yan çiziliyor */ });
+}
+$('#full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : enterFull().catch(() => toast('Tam ekran bu pencerede açılamıyor.')));
+// Tarayıcılar tam ekrana yalnızca kullanıcı dokunuşuyla izin verir; "Başla" bu dokunuşu sağlar
+$('#iosHint').hidden = Boolean(stage.requestFullscreen || navigator.standalone);
+$('#startBtn').onclick = () => { $('#start').hidden = true; if (stage.requestFullscreen) enterFull().catch(() => toast('Tam ekran açılamadı, yan ekranda devam ediliyor.')); };
+const setPanel = on => { document.documentElement.classList.toggle('panel', on); $('#panel').setAttribute('aria-expanded', on); };
+$('#panel').onclick = () => setPanel(!document.documentElement.classList.contains('panel'));
+$('#closePanel').onclick = () => setPanel(false);
+viewEl.addEventListener('pointerdown', () => setPanel(false));
 let autoI = 0;
 function autoTick() {
   if (!auto || busy || queue.length) return;
@@ -843,7 +911,7 @@ function go(p, t, instant) {
   view = [p, t];
   const P = new THREE.Vector3(...p), T = new THREE.Vector3(...t);
   P.sub(T).multiplyScalar(Math.max(1, 1.62 / camera.aspect)).add(T);
-  if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) { camera.position.copy(P); controls.target.copy(T); return; }
+  if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) { camera.position.copy(P); controls.target.copy(T); fly = null; return; }
   // Kamera düz çizgide değil makinenin çevresinde dolaşarak gider; yoksa içinden geçer
   const s0 = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), s1 = new THREE.Spherical().setFromVector3(P.clone().sub(T));
   const dTheta = Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta));
